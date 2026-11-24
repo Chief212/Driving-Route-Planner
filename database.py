@@ -1,7 +1,7 @@
 """SQLite persistence for the Driving Route Planner.
 
 The table definitions live in schema.sql. Keep that file as the single source
-of truth so the Python implementation cannot silently diverge from the schema[cite: 2].
+of truth so the Python implementation cannot silently diverge from the schema.
 """
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,42 +9,49 @@ import sqlite3
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-DB_NAME = "route_planner.db"[cite: 2]
-SCHEMA_PATH = Path(__file__).resolve().with_name("schema.sql")[cite: 2]
+DB_NAME = "route_planner.db"
+SCHEMA_PATH = Path(__file__).resolve().with_name("schema.sql")
 VALID_ROLES = ("operator", "driver")
 
+
 def _connect(db_path=None):
-    target = DB_NAME if db_path is None else db_path[cite: 2]
+    target = DB_NAME if db_path is None else db_path
     conn = sqlite3.connect(target)
-    conn.row_factory = sqlite3.Row[cite: 2]
-    conn.execute("PRAGMA foreign_keys = ON")[cite: 2]
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
 
 def _utc_now_iso():
     return datetime.now(timezone.utc).isoformat()
 
+
 def initialize_database(db_path=None):
-    """Create the users, vehicles, trips and status_history tables[cite: 2]."""
+    """Create the users, vehicles, trips and status_history tables."""
     with _connect(db_path) as conn:
-        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))[cite: 2]
+        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+
 
 # Trip Management
 
 def save_trip(trip, db_path=None):
-    """Save a trip using schema.sql column names; return its new trip_id[cite: 2].
-    
-    Required keys: origin, destination, priority[cite: 2].
-    Optional keys: vehicle_id, driver_id, status (defaults to 'Assigned')[cite: 2].
+    """Save a trip using schema.sql column names; return its new trip_id.
+
+    Required keys: origin, destination, priority.
+    Optional keys: vehicle_id, driver_id, status (defaults to 'Assigned').
     """
-    if not isinstance(trip, dict):[cite: 2]
-        raise TypeError("trip must be a dictionary")[cite: 2]
-    required = ("origin", "destination", "priority")[cite: 2]
-    missing = [key for key in required if trip.get(key) is None][cite: 2]
-    if missing:[cite: 2]
-        raise ValueError("Missing required trip fields: " + ", ".join(missing))[cite: 2]
+    if not isinstance(trip, dict):
+        raise TypeError("trip must be a dictionary")
+    required = ("origin", "destination", "priority")
+    missing = [key for key in required if trip.get(key) is None]
+    if missing:
+        raise ValueError("Missing required trip fields: " + ", ".join(missing))
 
     with _connect(db_path) as conn:
         cursor = conn.execute(
+            """INSERT INTO trips
+               (origin, destination, priority, vehicle_id, driver_id, status)
+               VALUES (?, ?, ?, ?, ?, ?)""",
             (
                 trip["origin"],
                 trip["destination"],
@@ -54,22 +61,25 @@ def save_trip(trip, db_path=None):
                 trip.get("status", "Assigned"),
             ),
         )
-        return cursor.lastrowid[cite: 2]
+        return cursor.lastrowid
+
 
 def get_trip_by_id(trip_id, db_path=None):
     """Retrieve a single trip by ID as a dict, or None if not found."""
     with _connect(db_path) as conn:
         row = conn.execute(
-            "SELECT * FROM trips WHERE t rip_id = ?",
+            "SELECT * FROM trips WHERE trip_id = ?",
             (trip_id,),
         ).fetchone()
     return dict(row) if row is not None else None
 
+
 def get_trips(db_path=None):
-    """Retrieve saved trips as dictionaries, ordered by trip_id[cite: 2]."""
+    """Retrieve saved trips as dictionaries, ordered by trip_id."""
     with _connect(db_path) as conn:
-        rows = conn.execute("SELECT * FROM trips ORDER BY trip_id").fetchall()[cite: 2]
-    return [dict(row) for row in rows][cite: 2]
+        rows = conn.execute("SELECT * FROM trips ORDER BY trip_id").fetchall()
+    return [dict(row) for row in rows]
+
 
 def update_trip(trip_id, updates, db_path=None):
     """Update allowed fields on an existing trip; return the updated trip dict."""
@@ -101,6 +111,7 @@ def update_trip(trip_id, updates, db_path=None):
         ).fetchone()
     return dict(row)
 
+
 def assign_trip_to_vehicle(trip_id, vehicle_id, db_path=None):
     """Assign a trip to a vehicle and mark it Assigned; return updated trip."""
     return update_trip(
@@ -108,6 +119,7 @@ def assign_trip_to_vehicle(trip_id, vehicle_id, db_path=None):
         {"vehicle_id": vehicle_id, "status": "Assigned"},
         db_path=db_path,
     )
+
 
 def assign_trip_to_driver(trip_id, driver_id, db_path=None):
     """Assign a trip to a driver user; return updated trip."""
@@ -123,6 +135,7 @@ def assign_trip_to_driver(trip_id, driver_id, db_path=None):
 
     return update_trip(trip_id, {"driver_id": driver_id}, db_path=db_path)
 
+
 def get_trips_by_vehicle(vehicle_id, db_path=None):
     """Retrieve all trips assigned to a specific vehicle_id."""
     with _connect(db_path) as conn:
@@ -131,6 +144,7 @@ def get_trips_by_vehicle(vehicle_id, db_path=None):
             (vehicle_id,),
         ).fetchall()
     return [dict(row) for row in rows]
+
 
 # Vehicle Management
 
@@ -160,9 +174,12 @@ def save_vehicle(vehicle, db_path=None):
             return existing["vehicle_id"]
 
         cursor = conn.execute(
+            """INSERT INTO vehicles (vehicle_name, status, location)
+               VALUES (?, ?, ?)""",
             (vehicle_name, status, location),
         )
         return cursor.lastrowid
+
 
 def get_vehicle_by_id(vehicle_id, db_path=None):
     """Retrieve a single vehicle by ID as a dict, or None if not found."""
@@ -173,11 +190,13 @@ def get_vehicle_by_id(vehicle_id, db_path=None):
         ).fetchone()
     return dict(row) if row is not None else None
 
+
 def get_vehicles(db_path=None):
     """Retrieve all vehicles ordered by vehicle_id."""
     with _connect(db_path) as conn:
         rows = conn.execute("SELECT * FROM vehicles ORDER BY vehicle_id").fetchall()
     return [dict(row) for row in rows]
+
 
 def update_vehicle_status_and_location(vehicle_id, status, location, db_path=None):
     """Update a vehicle's status and last reported location; return updated dict."""
@@ -196,6 +215,7 @@ def update_vehicle_status_and_location(vehicle_id, status, location, db_path=Non
         ).fetchone()
     return dict(row)
 
+
 # User Management & Authentication Helpers
 
 def create_user(username, password, role, vehicle_id=None, db_path=None):
@@ -207,9 +227,12 @@ def create_user(username, password, role, vehicle_id=None, db_path=None):
     password_hash = generate_password_hash(password)
     with _connect(db_path) as conn:
         cursor = conn.execute(
+            """INSERT INTO users (username, password_hash, role, vehicle_id)
+               VALUES (?, ?, ?, ?)""",
             (username, password_hash, role, vehicle_id),
         )
         return cursor.lastrowid
+
 
 def get_user_by_username(username, db_path=None):
     """Retrieve user record for authentication."""
@@ -220,6 +243,7 @@ def get_user_by_username(username, db_path=None):
         ).fetchone()
     return dict(row) if row is not None else None
 
+
 def get_user_by_id(user_id, db_path=None):
     """Retrieve public user profile fields."""
     with _connect(db_path) as conn:
@@ -228,6 +252,7 @@ def get_user_by_id(user_id, db_path=None):
             (user_id,),
         ).fetchone()
     return dict(row) if row is not None else None
+
 
 def authenticate_user(username, password, db_path=None):
     """Verify credentials; return user profile dict without password_hash or None."""
@@ -242,6 +267,7 @@ def authenticate_user(username, password, db_path=None):
         "role": user["role"],
         "vehicle_id": user["vehicle_id"],
     }
+
 
 # Delivery Status History
 
@@ -258,6 +284,8 @@ def record_status_update(trip_id, user_id, status, updated_at=None, db_path=None
             raise LookupError(f"Trip {trip_id} not found")
 
         hist_cursor = conn.execute(
+            """INSERT INTO status_history (trip_id, user_id, status, updated_at)
+               VALUES (?, ?, ?, ?)""",
             (trip_id, user_id, status, timestamp),
         )
         row = conn.execute(
@@ -265,6 +293,7 @@ def record_status_update(trip_id, user_id, status, updated_at=None, db_path=None
             (hist_cursor.lastrowid,),
         ).fetchone()
     return dict(row)
+
 
 def get_status_history(trip_id, db_path=None):
     """Retrieve status history entries for a trip."""
@@ -285,14 +314,15 @@ def get_status_history(trip_id, db_path=None):
         ).fetchall()
     return [dict(row) for row in rows]
 
+
 if __name__ == "__main__":
-    initialize_database()[cite: 2]
+    initialize_database()
     sample = {
-        "origin": "Stephenville",[cite: 2]
-        "destination": "Fort Worth",[cite: 2]
-        "priority": 2,[cite: 2]
-        "status": "Pending",[cite: 2]
+        "origin": "Stephenville",
+        "destination": "Fort Worth",
+        "priority": 2,
+        "status": "Pending",
     }
-    trip_id = save_trip(sample)[cite: 2]
-    print(f"Saved trip ID: {trip_id}")[cite: 2]
-    print("Retrieved trip:", get_trip_by_id(trip_id))[cite: 2]
+    trip_id = save_trip(sample)
+    print(f"Saved trip ID: {trip_id}")
+    print("Retrieved trip:", get_trip_by_id(trip_id))
