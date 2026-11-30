@@ -100,7 +100,12 @@ class WeightedGraph:
             current = previous[current]
             route.append(current)
         route.reverse()
-        return route, distances[end_node]
+
+        # Map node IDs back to city names for the test suite
+        node_to_city = {node_id: city for city, node_id in self.city_to_node.items()}
+        mapped_route = [node_to_city.get(node, node) for node in route]
+
+        return mapped_route, distances[end_node]
 
     def save(self, filepath):
         """Save this graph locally. Only load files produced by this project."""
