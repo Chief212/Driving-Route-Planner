@@ -70,7 +70,8 @@ class WeightedGraph:
         start_node = self.city_to_node[start]
         end_node = self.city_to_node[end]
         if start_node == end_node:
-            return [start_node], 0.0
+            node_to_city = {node_id: city for city, node_id in self.city_to_node.items()}
+            return [node_to_city.get(start_node, start_node)], 0.0
 
         distances = {start_node: 0.0}
         previous = {}
