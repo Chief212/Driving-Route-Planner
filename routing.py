@@ -1,191 +1,136 @@
-"""
-Texas City Shortest-Path Prototype
+"""Undirected road graph and Dijkstra shortest-path implementation.
 
-A weighted, undirected graph implemented with an adjacency list.
-Dijkstra's algorithm finds the minimum-distance route between cities.
+Road-node IDs are kept as integers when possible. Edge weights are miles.
+City names are mapped to their nearest road-network node by city_data.py.
 """
 
 import heapq
+import itertools
 import math
+import pickle
 
 
 class WeightedGraph:
-    """Weighted undirected graph using an adjacency list."""
+    """Weighted undirected graph represented by adjacency lists."""
 
     def __init__(self):
-        self.adjacency = {}
+        self.adjacency = {}       # node_id -> [(neighbor_id, distance_miles), ...]
+        self.city_to_node = {}    # normalized city name -> road-node ID
 
-    def add_city(self, city):
-        """Add a city if it does not already exist."""
-        if not isinstance(city, str) or not city.strip():
-            raise ValueError("City name must be a non-empty string.")
+    def add_node(self, node_id):
+        """Add a road node if it is not already present."""
+        if node_id is None or node_id == "":
+            raise ValueError("Node ID cannot be empty.")
+        self.adjacency.setdefault(node_id, [])
 
-        city = city.strip()
-        self.adjacency.setdefault(city, {})
-
-    def add_road(self, city_a, city_b, distance):
-        """Add a two-way road with a non-negative distance."""
-
-        if not isinstance(city_a, str) or not city_a.strip():
-            raise ValueError("Invalid first city name.")
-
-        if not isinstance(city_b, str) or not city_b.strip():
-            raise ValueError("Invalid second city name.")
-
-        if city_a == city_b:
-            raise ValueError("A road must connect two different cities.")
-
-        if not isinstance(distance, (int, float)) or isinstance(distance, bool):
+    def add_road(self, node_a, node_b, distance_miles):
+        """Add an undirected road segment with a non-negative length."""
+        if node_a is None or node_b is None:
+            raise ValueError("Road endpoints cannot be empty.")
+        if node_a == node_b:
+            return
+        if isinstance(distance_miles, bool) or not isinstance(distance_miles, (int, float)):
             raise ValueError("Distance must be a number.")
-
-        if not math.isfinite(distance) or distance < 0:
+        if not math.isfinite(distance_miles) or distance_miles < 0:
             raise ValueError("Distance must be finite and non-negative.")
 
-        self.add_city(city_a)
-        self.add_city(city_b)
+        distance_miles = float(distance_miles)
+        self.add_node(node_a)
+        self.add_node(node_b)
+        self.adjacency[node_a].append((node_b, distance_miles))
+        self.adjacency[node_b].append((node_a, distance_miles))
 
-        self.adjacency[city_a][city_b] = float(distance)
-        self.adjacency[city_b][city_a] = float(distance)
+    def register_city(self, city_name, node_id):
+        """Map a user-facing city name to an existing road node."""
+        if not isinstance(city_name, str) or not city_name.strip():
+            raise ValueError("City name must be a non-empty string.")
+        if node_id not in self.adjacency:
+            raise ValueError(f"Road node {node_id!r} is not in the graph.")
+        self.city_to_node[city_name.strip()] = node_id
 
     def shortest_path(self, start, end):
+        """Return ``(ordered_node_ids, total_distance_miles)``.
+
+        Unknown or ineligible city names raise ValueError. Disconnected cities
+        return ``(None, math.inf)``. The route includes road-node IDs, including
+        the snapped start and destination nodes.
         """
-        Find the shortest path using Dijkstra's algorithm.
-
-        Returns:
-            (route, total_distance)
-
-        Unknown cities raise ValueError.
-        Unreachable cities return (None, infinity).
-        """
-
         if not isinstance(start, str) or not start.strip():
             raise ValueError("Invalid starting city.")
-
         if not isinstance(end, str) or not end.strip():
             raise ValueError("Invalid destination city.")
 
         start = start.strip()
         end = end.strip()
+        if start not in self.city_to_node:
+            raise ValueError(f"Unknown or ineligible starting city: {start}")
+        if end not in self.city_to_node:
+            raise ValueError(f"Unknown or ineligible destination city: {end}")
 
-        if start not in self.adjacency:
-            raise ValueError(f"Unknown starting city: {start}")
+        start_node = self.city_to_node[start]
+        end_node = self.city_to_node[end]
+        if start_node == end_node:
+            return [start_node], 0.0
 
-        if end not in self.adjacency:
-            raise ValueError(f"Unknown destination city: {end}")
+        distances = {start_node: 0.0}
+        previous = {}
+        counter = itertools.count()
+        queue = [(0.0, next(counter), start_node)]
 
-        # Store the shortest known distance to each city.
-        distances = {
-            city: math.inf for city in self.adjacency
-        }
-
-        # Store the previous city in the shortest route.
-        previous = {
-            city: None for city in self.adjacency
-        }
-
-        distances[start] = 0.0
-
-        # Priority queue stores (distance, city).
-        priority_queue = [(0.0, start)]
-
-        while priority_queue:
-
-            current_distance, current_city = heapq.heappop(
-                priority_queue
-            )
-
-            # Ignore outdated queue entries.
-            if current_distance > distances[current_city]:
+        while queue:
+            current_distance, _, current_node = heapq.heappop(queue)
+            if current_distance != distances.get(current_node, math.inf):
                 continue
-
-            # Destination has been reached.
-            if current_city == end:
+            if current_node == end_node:
                 break
 
-            # Examine all neighboring cities.
-            for neighbor, road_distance in self.adjacency[current_city].items():
-
+            for neighbor, road_distance in self.adjacency[current_node]:
                 new_distance = current_distance + road_distance
-
-                # Check whether this route is shorter.
-                if new_distance < distances[neighbor]:
-
+                if new_distance < distances.get(neighbor, math.inf):
                     distances[neighbor] = new_distance
-                    previous[neighbor] = current_city
+                    previous[neighbor] = current_node
+                    heapq.heappush(queue, (new_distance, next(counter), neighbor))
 
-                    heapq.heappush(
-                        priority_queue,
-                        (new_distance, neighbor)
-                    )
-
-        # No route exists.
-        if math.isinf(distances[end]):
+        if end_node not in distances:
             return None, math.inf
 
-        # Reconstruct the route by working backward.
-        route = []
-        current = end
-
-        while current is not None:
-            route.append(current)
+        route = [end_node]
+        current = end_node
+        while current != start_node:
             current = previous[current]
-
-        # Reverse so the route starts at the starting city.
+            route.append(current)
         route.reverse()
+        return route, distances[end_node]
 
-        return route, distances[end]
+    def save(self, filepath):
+        """Save this graph locally. Only load files produced by this project."""
+        with open(filepath, "wb") as output_file:
+            pickle.dump(self, output_file, protocol=pickle.HIGHEST_PROTOCOL)
+
+    @staticmethod
+    def load(filepath):
+        """Load a trusted graph pickle created by this project."""
+        with open(filepath, "rb") as input_file:
+            graph = pickle.load(input_file)
+        if not isinstance(graph, WeightedGraph):
+            raise TypeError("The file does not contain a Texas WeightedGraph.")
+        return graph
 
 
 def build_sample_graph():
-    """Create a sample Texas road network for testing."""
-
+    """Small illustrative graph used only by automated tests."""
     graph = WeightedGraph()
-
-    sample_roads = [
-        ("Dallas", "Fort Worth", 32),
-        ("Dallas", "Waco", 95),
-        ("Fort Worth", "Waco", 90),
-        ("Waco", "Austin", 102),
-        ("Austin", "San Antonio", 80),
-        ("Waco", "Houston", 185),
-        ("Austin", "Houston", 165),
-        ("San Antonio", "Houston", 197),
-        ("Dallas", "Houston", 240),
-        ("Fort Worth", "Abilene", 150),
-        ("Abilene", "Austin", 185),
+    roads = [
+        (1, 2, 95), (2, 3, 102), (3, 4, 80),
+        (1, 5, 32), (5, 2, 90),
     ]
+    for node_a, node_b, miles in roads:
+        graph.add_road(node_a, node_b, miles)
 
-    for city_a, city_b, distance in sample_roads:
-        graph.add_road(city_a, city_b, distance)
-
-    # Add an isolated city to test unreachable destinations.
-    graph.add_city("El Paso")
-
+    graph.add_node(6)  # isolated node for the unreachable test
+    for city, node in {
+        "Dallas": 1, "Waco": 2, "Austin": 3,
+        "San Antonio": 4, "Fort Worth": 5, "El Paso": 6,
+    }.items():
+        graph.register_city(city, node)
     return graph
-
-
-if __name__ == "__main__":
-
-    texas_graph = build_sample_graph()
-
-    start_city = "Dallas"
-    end_city = "San Antonio"
-
-    route, distance = texas_graph.shortest_path(
-        start_city, end_city
-    )
-
-    if route is None:
-        print("No route found.")
-    else:
-        print("Shortest route:", " -> ".join(route))
-        print("Total distance:", distance, "sample miles")
-
-    print("\nUnreachable example:")
-
-    route, distance = texas_graph.shortest_path(
-        "Dallas", "El Paso"
-    )
-
-    print("Route:", route)
-    print("Distance:", distance)
