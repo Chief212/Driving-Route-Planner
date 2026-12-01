@@ -1,4 +1,4 @@
-"""SQLite persistence for the Driving Route Planner.
+"""SQLite persistence for the Driving Route Planner
 
 The table definitions live in schema.sql. Keep that file as the single source
 of truth so the Python implementation cannot silently diverge from the schema.
