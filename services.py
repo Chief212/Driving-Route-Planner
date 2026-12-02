@@ -21,6 +21,7 @@ import heapq
 import importlib
 import logging
 import os
+from pathlib import Path
 from datetime import datetime
 
 from werkzeug.security import generate_password_hash
@@ -260,6 +261,7 @@ _NOT_READY = object()
 _errored = set()             # modules that raised unexpected errors at runtime
 _db_initialized = False
 _graph_cache = None
+_GRAPH_PATH = Path(os.environ.get("ROUTE_GRAPH_PATH", str(Path(__file__).resolve().parent / "data" / "texas_routes.pkl")))
 
 
 def _implemented(module, *names):
@@ -293,18 +295,24 @@ def _store_real():
         return False
     global _db_initialized
     if not _db_initialized:
-        _db_initialized = True
         try:
             importlib.import_module("database").initialize_database()
+            db = importlib.import_module("database")
+            if hasattr(db, "_connect"):
+                importlib.import_module("priority").rebuild_from_database()
+            _db_initialized = True
         except Exception as exc:
             logging.warning("database.initialize_database failed: %r", exc)
             _errored.add("database.py")
+            return False
     return True
 
 
 def demo_modules():
     """Backend modules currently on demo data (shown in the page banner)."""
     out = set(_errored)
+    if not _GRAPH_PATH.is_file():
+        out.add("routing.py")
     if not (_implemented("routing", "build_sample_graph")
             or _implemented("routing", "shortest_path")):
         out.add("routing.py")
@@ -399,7 +407,7 @@ def _sync_queue(trip, old_vehicle=None):
     """Mirror a trip's vehicle/priority into priority.py's heap queues."""
     if old_vehicle:
         _call_real("priority", "remove_trip", old_vehicle, trip["id"])
-    if trip["vehicle_id"]:
+    if trip["vehicle_id"] and trip["status"] == "Assigned":
         item = SimpleNamespace(tripID=trip["id"], trip_id=trip["id"],
                                priority=trip["priority"])
         _call_real("priority", "add_trip", trip["vehicle_id"], item)
@@ -413,7 +421,8 @@ def _graph():
         return None
     if _graph_cache is None:
         try:
-            _graph_cache = importlib.import_module("routing").build_sample_graph()
+            routing = importlib.import_module("routing")
+            _graph_cache = routing.WeightedGraph.load(_GRAPH_PATH) if _GRAPH_PATH.is_file() else routing.build_sample_graph()
         except Exception as exc:
             logging.warning("routing.build_sample_graph failed: %r", exc)
             _errored.add("routing.py")
@@ -442,6 +451,8 @@ def shortest_route(origin, destination):
 
 # -- users ------------------------------------------------------------
 def get_user_by_username(username):
+    if _store_real():
+        pass  # initialize persistent schema before authentication
     if not _implemented("database", "get_user_by_username"):
         return _stub_get_user_by_username(username)
     res = _call_real("database", "get_user_by_username", username)
@@ -571,7 +582,9 @@ def update_trip_status(trip_id, status, user_id=None):
     if res is False:
         return False
     trip = get_trip(trip_id)
-    if status == "Delivered" and trip and trip["vehicle_id"]:
-        update_vehicle_location(trip["vehicle_id"], trip["destination"])
-        _call_real("priority", "remove_trip", trip["vehicle_id"], trip_id)
+    if trip and trip["vehicle_id"]:
+        if status == "Delivered":
+            update_vehicle_location(trip["vehicle_id"], trip["destination"])
+        if status in ("Picked Up", "Delivered"):
+            _call_real("priority", "remove_trip", trip["vehicle_id"], trip_id)
     return True
