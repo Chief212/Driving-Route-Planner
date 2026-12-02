@@ -35,6 +35,11 @@ def initialize_database(db_path=None):
         if "vehicle_id" not in columns:
             conn.execute("ALTER TABLE users ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(vehicle_id) ON DELETE SET NULL")
 
+        trip_columns = {row["name"] for row in conn.execute("PRAGMA table_info(trips)")}
+        for name, kind in (("package", "TEXT"), ("route_json", "TEXT"), ("miles", "REAL"), ("created", "TEXT")):
+            if name not in trip_columns:
+                conn.execute(f"ALTER TABLE trips ADD COLUMN {name} {kind}")
+
 
 # Trip Management
 
@@ -90,7 +95,7 @@ def update_trip(trip_id, updates, db_path=None):
     if not isinstance(updates, dict) or not updates:
         raise ValueError("updates must be a non-empty dictionary")
 
-    allowed_fields = ("origin", "destination", "priority", "vehicle_id", "driver_id", "status")
+    allowed_fields = ("origin", "destination", "priority", "vehicle_id", "driver_id", "status", "package", "route_json", "miles", "created")
     set_clauses = []
     params = []
     for field in allowed_fields:
