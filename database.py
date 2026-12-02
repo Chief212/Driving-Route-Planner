@@ -6,10 +6,11 @@ of truth so the Python implementation cannot silently diverge from the schema.
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
+import os
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-DB_NAME = "route_planner.db"
+DB_NAME = os.environ.get("ROUTE_DB_PATH", "route_planner.db")
 SCHEMA_PATH = Path(__file__).resolve().with_name("schema.sql")
 VALID_ROLES = ("operator", "driver")
 
