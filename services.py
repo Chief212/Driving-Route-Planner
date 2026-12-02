@@ -282,7 +282,7 @@ def _implemented(module, *names):
 # Trips, vehicles and the database must all be real together, otherwise
 # records would be split between the real database and demo memory.
 _STORE_NEEDS = (
-    ("database", ("get_trips", "save_trip")),
+    ("database", ("get_trips", "save_trip", "get_trip_by_id", "get_vehicle_by_id")),
     ("trips", ("create_trip", "assign_trip", "update_status")),
     ("vehicles", ("get_vehicles", "get_vehicle_trips", "update_vehicle_location")),
 )
@@ -423,7 +423,7 @@ def _graph():
 
 def list_cities():
     g = _graph()
-    return sorted(g.adjacency) if g else _stub_list_cities()
+    return sorted(g.city_to_node) if g and hasattr(g, "city_to_node") else (sorted(g.adjacency) if g else _stub_list_cities())
 
 
 def shortest_route(origin, destination):
@@ -437,7 +437,7 @@ def shortest_route(origin, destination):
         return None
     if path is None:                 # unreachable (e.g. El Paso)
         return None
-    return path, (int(miles) if float(miles).is_integer() else round(miles, 1))
+    return [str(node) for node in path], (int(miles) if float(miles).is_integer() else round(miles, 1))
 
 
 # -- users ------------------------------------------------------------
@@ -540,17 +540,16 @@ def _create_trip_real(origin, destination, package, vehicle_id, priority):
 
 def assign_trip(trip_id, vehicle_id, priority=None, user_id=None):
     """(Re)assign a trip to a vehicle queue / change its priority.
-    NOTE: the real modules have no 'change priority' function yet, so in real
-    mode only the vehicle assignment is persisted."""
+    Real mode persists both vehicle assignment and priority."""
     if priority is not None and priority not in PRIORITIES:
         return False
     before = get_trip(trip_id)
     old_vehicle = before["vehicle_id"] if before else None
-    if vehicle_id is None or not _store_real():
+    if not _store_real():
         ok = _stub_assign_trip(trip_id, vehicle_id, priority, user_id) \
             if not _store_real() else False
     else:
-        res = _call_real("trips", "assign_trip", trip_id, vehicle_id)
+        res = _call_real("trips", "assign_trip", trip_id, vehicle_id, priority, user_id)
         ok = (res is not False) if res is not _NOT_READY else \
             _stub_assign_trip(trip_id, vehicle_id, priority, user_id)
     if ok:

@@ -2,7 +2,8 @@ CREATE TABLE IF NOT EXISTS users (
     user_id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('operator', 'driver'))
+    role TEXT NOT NULL CHECK (role IN ('operator', 'driver')),
+    vehicle_id INTEGER REFERENCES vehicles(vehicle_id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS vehicles (
