@@ -212,7 +212,8 @@ def test_uses_real_module_and_maps_schema_columns(client, monkeypatch):
     _fake_module(monkeypatch, "trips", create_trip=lambda o, d, p: None,
                  assign_trip=lambda t, v: True, update_status=lambda t, s, u: True)
     _fake_module(monkeypatch, "database", save_trip=lambda t: 1,
-                 initialize_database=lambda: None, get_trips=lambda: [
+                 initialize_database=lambda: None, get_trip_by_id=lambda t: None,
+                 get_vehicle_by_id=lambda v: None, get_trips=lambda: [
         {"trip_id": 5, "origin": "Dallas", "destination": "Waco",
          "priority": 2, "vehicle_id": 7, "status": "Assigned"}])
     monkeypatch.setattr(services, "DEMO_ONLY", False)
@@ -233,7 +234,11 @@ def test_real_user_lookup_maps_user_id(client, monkeypatch):
 
 
 def test_partly_finished_backend_keeps_demo_store(client, monkeypatch):
-    """database ready but trips/vehicles still stubs -> one consistent demo store."""
+    """Incomplete database interface and stub trips -> consistent demo store."""
+    def unfinished(*args):
+        raise NotImplementedError
+    _fake_module(monkeypatch, "trips", create_trip=unfinished,
+                 assign_trip=unfinished, update_status=unfinished)
     _fake_module(monkeypatch, "database", get_trips=lambda: [], save_trip=lambda t: 1,
                  initialize_database=lambda: None)
     monkeypatch.setattr(services, "DEMO_ONLY", False)
@@ -256,6 +261,7 @@ def test_unsaved_trip_object_is_persisted(client, monkeypatch):
     _fake_module(monkeypatch, "trips", create_trip=lambda o, d, p: Trips(),
                  assign_trip=lambda t, v: True, update_status=lambda t, s, u: True)
     _fake_module(monkeypatch, "database", get_trips=rows, save_trip=save,
+                 get_trip_by_id=lambda t: None, get_vehicle_by_id=lambda v: None,
                  initialize_database=lambda: None)
     _fake_module(monkeypatch, "vehicles", get_vehicles=lambda: [],
                  get_vehicle_trips=lambda v: [], update_vehicle_location=lambda v, c: True)
