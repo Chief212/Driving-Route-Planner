@@ -21,6 +21,7 @@ import heapq
 import importlib
 import logging
 import os
+from pathlib import Path
 from datetime import datetime
 
 from werkzeug.security import generate_password_hash
@@ -260,6 +261,7 @@ _NOT_READY = object()
 _errored = set()             # modules that raised unexpected errors at runtime
 _db_initialized = False
 _graph_cache = None
+_GRAPH_PATH = Path(os.environ.get("ROUTE_GRAPH_PATH", str(Path(__file__).resolve().parent / "data" / "texas_routes.pkl")))
 
 
 def _implemented(module, *names):
@@ -293,18 +295,21 @@ def _store_real():
         return False
     global _db_initialized
     if not _db_initialized:
-        _db_initialized = True
         try:
             importlib.import_module("database").initialize_database()
+            _db_initialized = True
         except Exception as exc:
             logging.warning("database.initialize_database failed: %r", exc)
             _errored.add("database.py")
+            return False
     return True
 
 
 def demo_modules():
     """Backend modules currently on demo data (shown in the page banner)."""
     out = set(_errored)
+    if not _GRAPH_PATH.is_file():
+        out.add("routing.py")
     if not (_implemented("routing", "build_sample_graph")
             or _implemented("routing", "shortest_path")):
         out.add("routing.py")
@@ -413,7 +418,8 @@ def _graph():
         return None
     if _graph_cache is None:
         try:
-            _graph_cache = importlib.import_module("routing").build_sample_graph()
+            routing = importlib.import_module("routing")
+            _graph_cache = routing.WeightedGraph.load(_GRAPH_PATH) if _GRAPH_PATH.is_file() else routing.build_sample_graph()
         except Exception as exc:
             logging.warning("routing.build_sample_graph failed: %r", exc)
             _errored.add("routing.py")
@@ -442,6 +448,8 @@ def shortest_route(origin, destination):
 
 # -- users ------------------------------------------------------------
 def get_user_by_username(username):
+    if _store_real():
+        pass  # initialize persistent schema before authentication
     if not _implemented("database", "get_user_by_username"):
         return _stub_get_user_by_username(username)
     res = _call_real("database", "get_user_by_username", username)
