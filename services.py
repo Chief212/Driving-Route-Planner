@@ -18,6 +18,7 @@ app.py and the templates never change. Set DEMO_ONLY=1 (the tests do) to
 force demo data everywhere.
 """
 import heapq
+import json
 import importlib
 import logging
 import os
@@ -257,6 +258,7 @@ def reset_stub_data():
 from types import SimpleNamespace
 
 DEMO_ONLY = os.environ.get("DEMO_ONLY") == "1"
+STRICT_MODE = os.environ.get("STRICT_MODE") == "1"
 _NOT_READY = object()
 _errored = set()             # modules that raised unexpected errors at runtime
 _db_initialized = False
@@ -292,6 +294,8 @@ _STORE_NEEDS = (
 
 def _store_real():
     if not all(_implemented(m, *names) for m, names in _STORE_NEEDS):
+        if STRICT_MODE:
+            raise RuntimeError("Persistent backend unavailable")
         return False
     global _db_initialized
     if not _db_initialized:
@@ -304,6 +308,8 @@ def _store_real():
         except Exception as exc:
             logging.warning("database.initialize_database failed: %r", exc)
             _errored.add("database.py")
+            if STRICT_MODE:
+                raise
             return False
     return True
 
@@ -345,6 +351,8 @@ def _call_real(module, func, *args):
     except (ValueError, PermissionError):
         raise                      # real validation errors: callers handle
     except Exception as exc:       # half-written module: don't crash the site
+        if STRICT_MODE:
+            raise
         logging.warning("%s.%s failed (%r); using demo data", module, func, exc)
         _errored.add(label)
         return _NOT_READY
@@ -389,6 +397,7 @@ def _norm_trip(row):
         route = shortest_route(t["origin"], t["destination"])
         miles = route[1] if route else "-"
     t["miles"] = miles
+    t["path"] = json.loads(r["route_json"]) if r.get("route_json") else []
     return t
 
 
@@ -420,6 +429,8 @@ def _graph():
     if not _implemented("routing", "build_sample_graph"):
         return None
     if _graph_cache is None:
+        if STRICT_MODE and not _GRAPH_PATH.is_file():
+            raise RuntimeError("Build the Texas routing graph first")
         try:
             routing = importlib.import_module("routing")
             _graph_cache = routing.WeightedGraph.load(_GRAPH_PATH) if _GRAPH_PATH.is_file() else routing.build_sample_graph()
@@ -439,6 +450,8 @@ def shortest_route(origin, destination):
     """Return (path_list, miles) or None when there is no route."""
     g = _graph()
     if g is None:
+        if STRICT_MODE:
+            raise RuntimeError("Routing graph unavailable")
         return _stub_shortest_route(origin, destination)
     try:
         path, miles = g.shortest_path(origin, destination)
@@ -500,7 +513,12 @@ def list_trips():
 
 
 def get_trip(trip_id):
-    return next((t for t in list_trips() if t["id"] == trip_id), None)
+    trip = next((t for t in list_trips() if t["id"] == trip_id), None)
+    if trip and _store_real() and _implemented("database", "get_status_history"):
+        rows = _call_real("database", "get_status_history", trip_id)
+        if rows is not _NOT_READY:
+            trip["history"] = [{"status": r["status"], "at": r["updated_at"], "by": r.get("username", r.get("user_id"))} for r in rows]
+    return trip
 
 
 def list_trips_for_vehicle(vehicle_id):
@@ -545,6 +563,10 @@ def _create_trip_real(origin, destination, package, vehicle_id, priority):
         assign_trip(created["id"], vehicle_id)
         created = get_trip(created["id"])
     if created:
+        if _implemented("database", "update_trip"):
+            path, miles = shortest_route(origin, destination)
+            _call_real("database", "update_trip", created["id"], {"package": package, "route_json": json.dumps(path), "miles": miles, "created": _now()})
+            created = get_trip(created["id"])
         created["package"] = package
     return created
 
