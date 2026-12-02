@@ -30,6 +30,9 @@ def initialize_database(db_path=None):
     """Create the users, vehicles, trips and status_history tables."""
     with _connect(db_path) as conn:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+        if "vehicle_id" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(vehicle_id) ON DELETE SET NULL")
 
 
 # Trip Management
