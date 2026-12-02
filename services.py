@@ -282,7 +282,7 @@ def _implemented(module, *names):
 # Trips, vehicles and the database must all be real together, otherwise
 # records would be split between the real database and demo memory.
 _STORE_NEEDS = (
-    ("database", ("get_trips", "save_trip")),
+    ("database", ("get_trips", "save_trip", "get_trip_by_id", "get_vehicle_by_id")),
     ("trips", ("create_trip", "assign_trip", "update_status")),
     ("vehicles", ("get_vehicles", "get_vehicle_trips", "update_vehicle_location")),
 )
@@ -442,7 +442,7 @@ def shortest_route(origin, destination):
 
 # -- users ------------------------------------------------------------
 def get_user_by_username(username):
-    if not _store_real() or not _implemented("database", "get_user_by_username"):
+    if not _implemented("database", "get_user_by_username"):
         return _stub_get_user_by_username(username)
     res = _call_real("database", "get_user_by_username", username)
     return _stub_get_user_by_username(username) if res is _NOT_READY else _norm_user(res)
