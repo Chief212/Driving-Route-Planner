@@ -20,8 +20,15 @@
     {% endif %}
   </header>
   {% if demo_modules %}
-  <div class="demo-banner">Demo data: not yet connected to {{ demo_modules|join(', ') }}.
-    Records shown here are temporary sample data.</div>
+  {% if 'routing.py' in demo_modules %}
+  <div class="demo-banner">Limited routing mode: statewide routing is unavailable.
+    Sample routes may be used; see README.md for statewide dataset setup.</div>
+  {% endif %}
+  {% set other_modules = demo_modules|reject('equalto', 'routing.py')|list %}
+  {% if other_modules %}
+  <div class="demo-banner">Backend fallback warning: {{ other_modules|join(', ') }}.
+    Some records or operations may use temporary data.</div>
+  {% endif %}
   {% endif %}
   <main>
     {% with messages = get_flashed_messages(with_categories=true) %}
