@@ -5,9 +5,8 @@ Handles login/authentication, role-based access (operator vs driver),
 the two dashboards, and trip/vehicle updates. All data access goes
 through services.py so the other members' modules plug in in one place.
 
-Run:  python app.py        (then open http://127.0.0.1:5000)
-Dev logins (stub data):  operator / operator123,  driver1-3 / driver123
-DEMO_DATA=1 python app.py   seeds 10 sample trips
+See README.md for fresh database initialization and local evaluation logins.
+Run: python -m flask --app app run --no-reload
 """
 import os
 import secrets
