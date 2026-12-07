@@ -62,6 +62,9 @@ def test_fleet_acceptance(tmp_path, monkeypatch):
         assert driver.get(f'/trips/{foreign["id"]}').status_code == 404
         assert post(driver, f'/trips/{foreign["id"]}/status', status="Picked Up").status_code == 404
         first = queue[0]["id"]
+        for later in queue[1:]:
+            post(driver, f'/trips/{later["id"]}/status', status="Picked Up")
+            assert services.get_trip(later["id"])["status"] == "Assigned"
         assert post(driver, f"/trips/{first}/status", status="Delivered").status_code == 302
         assert services.get_trip(first)["status"] == "Assigned"
         for t in queue:

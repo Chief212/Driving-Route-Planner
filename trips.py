@@ -56,6 +56,9 @@ def update_status(trip_id, status, user_id):
             active = conn.execute("SELECT 1 FROM trips WHERE vehicle_id=? AND status IN ('Picked Up','In Transit') AND trip_id!=?", (trip["vehicle_id"],trip_id)).fetchone()
             if active:
                 return False
+            first = conn.execute("SELECT trip_id FROM trips WHERE vehicle_id=? AND status='Assigned' ORDER BY priority, trip_id LIMIT 1", (trip["vehicle_id"],)).fetchone()
+            if first is None or first["trip_id"] != trip_id:
+                return False
         conn.execute("UPDATE trips SET status=?, driver_id=? WHERE trip_id=?", (status,user_id,trip_id))
         conn.execute("INSERT INTO status_history(trip_id,user_id,status,updated_at) VALUES (?,?,?,?)", (trip_id,user_id,status,database._utc_now_iso()))
         if status == "Delivered":

@@ -317,7 +317,7 @@ def _store_real():
 def demo_modules():
     """Backend modules currently on demo data (shown in the page banner)."""
     out = set(_errored)
-    if not _GRAPH_PATH.is_file():
+    if not (_GRAPH_PATH.is_file() or _GRAPH_PATH.is_dir()):
         out.add("routing.py")
     if not (_implemented("routing", "build_sample_graph")
             or _implemented("routing", "shortest_path")):
@@ -429,12 +429,18 @@ def _graph():
     if not _implemented("routing", "build_sample_graph"):
         return None
     if _graph_cache is None:
-        if STRICT_MODE and not _GRAPH_PATH.is_file():
+        if STRICT_MODE and not (_GRAPH_PATH.is_file() or _GRAPH_PATH.is_dir()):
             raise RuntimeError("Build the Texas routing graph first")
         try:
             routing = importlib.import_module("routing")
-            _graph_cache = routing.WeightedGraph.load(_GRAPH_PATH) if _GRAPH_PATH.is_file() else routing.build_sample_graph()
+            if _GRAPH_PATH.is_dir():
+                from compact_routing import CityCompactGraph
+                _graph_cache = CityCompactGraph.load(_GRAPH_PATH)
+            else:
+                _graph_cache = routing.WeightedGraph.load(_GRAPH_PATH) if _GRAPH_PATH.is_file() else routing.build_sample_graph()
         except Exception as exc:
+            if STRICT_MODE or _GRAPH_PATH.is_dir():
+                raise
             logging.warning("routing.build_sample_graph failed: %r", exc)
             _errored.add("routing.py")
             return None
