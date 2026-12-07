@@ -28,8 +28,8 @@ def test_real_workflow(tmp_path, monkeypatch):
             assert response.status_code == 302
         rows = services.list_trips()
         assert len(rows) == 10
-        tid = rows[0]["id"]
-        assert services.get_trip(tid)["package"] == "Package 9"
+        tid = rows[-1]["id"]
+        assert services.get_trip(tid)["package"] == "Package 0"
         with client.session_transaction() as session:
             session["username"] = "driver"
         for status in ("Picked Up", "In Transit", "Delivered"):
