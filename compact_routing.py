@@ -1,4 +1,6 @@
 """Experimental compact undirected routing engine; not yet wired into Flask."""
+from functools import lru_cache
+from threading import RLock
 import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
@@ -53,6 +55,16 @@ class CompactGraph:
 
 
 class CityCompactGraph(CompactGraph):
+    def __init__(self, node_ids, matrix):
+        super().__init__(node_ids, matrix)
+        self._route_lock = RLock()
+        self._cached_route = lru_cache(maxsize=128)(self._calculate_route)
+
+    def shortest_path(self, start, end):
+        with self._route_lock:
+            path, miles = self._cached_route(start, end)
+        return (list(path) if path is not None else None), miles
+
     @classmethod
     def load(cls, directory):
         import json
@@ -72,7 +84,7 @@ class CityCompactGraph(CompactGraph):
         graph._names = {v:k for k,v in graph.city_to_node.items()}
         return graph
 
-    def shortest_path(self, start, end):
+    def _calculate_route(self, start, end):
         if start not in self.city_to_node or end not in self.city_to_node:
             raise ValueError("Unknown city")
         path, miles = super().shortest_path(self.city_to_node[start], self.city_to_node[end])
@@ -84,4 +96,4 @@ class CityCompactGraph(CompactGraph):
             names[-1] = end
         elif start != end:
             names.append(end)
-        return names, miles
+        return tuple(names), miles
