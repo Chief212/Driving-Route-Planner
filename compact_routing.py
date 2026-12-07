@@ -50,3 +50,38 @@ class CompactGraph:
         while path[-1] != a:
             path.append(int(predecessors[path[-1]]))
         return [int(self.node_ids[i]) for i in reversed(path)], float(distances[b])
+
+
+class CityCompactGraph(CompactGraph):
+    @classmethod
+    def load(cls, directory):
+        import json
+        from pathlib import Path
+        root = Path(directory)
+        if not (root / "edges_complete").is_file():
+            raise ValueError("Incomplete compact graph")
+        ids = np.load(root / "node_ids.npy", mmap_mode="r")
+        offsets = np.load(root / "offsets.npy", mmap_mode="r")
+        neighbors = np.load(root / "neighbors.npy", mmap_mode="r")
+        weights = np.load(root / "weights.npy", mmap_mode="r")
+        if len(offsets) != len(ids)+1 or int(offsets[-1]) != len(neighbors) or len(weights) != len(neighbors):
+            raise ValueError("Inconsistent compact arrays")
+        graph = cls(ids, csr_matrix((weights, neighbors, offsets),
+                    shape=(len(ids), len(ids)), copy=False))
+        graph.city_to_node = json.loads((root / "cities.json").read_text(encoding="utf-8"))
+        graph._names = {v:k for k,v in graph.city_to_node.items()}
+        return graph
+
+    def shortest_path(self, start, end):
+        if start not in self.city_to_node or end not in self.city_to_node:
+            raise ValueError("Unknown city")
+        path, miles = super().shortest_path(self.city_to_node[start], self.city_to_node[end])
+        if path is None:
+            return None, miles
+        names = [self._names.get(n, n) for n in path]
+        names[0] = start
+        if len(names) > 1:
+            names[-1] = end
+        elif start != end:
+            names.append(end)
+        return names, miles
