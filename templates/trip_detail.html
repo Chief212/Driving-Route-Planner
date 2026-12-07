@@ -12,9 +12,28 @@
     <dt>Created</dt><dd>{{ trip.created }}</dd>
   </dl>
   <h2>Route</h2>
+  <p><strong>{{ trip.origin }} &rarr; {{ trip.destination }}</strong></p>
+  {% if trip.path %}
+  {% set named = namespace(count=0) %}
+  <h3>Named cities along the calculated path</h3>
   <ol class="route">
-    {% for city in trip.path %}<li>{{ city }}</li>{% endfor %}
+    {% for node in trip.path %}
+      {% if not (node|string).isdigit() %}
+        <li>{{ node }}</li>
+        {% set named.count = named.count + 1 %}
+      {% endif %}
+    {% endfor %}
+    {% if not named.count %}<li>No named intermediate points available.</li>{% endif %}
   </ol>
+  <details>
+    <summary>Technical route details ({{ trip.path|length }} points)</summary>
+    <ol class="route">
+      {% for node in trip.path %}<li>{{ node }}</li>{% endfor %}
+    </ol>
+  </details>
+  {% else %}
+  <p>No calculated path available.</p>
+  {% endif %}
   <h2>Status history</h2>
   <ul class="history">
     {% for h in trip.history %}<li>{{ h.at }} &mdash; {{ h.status }}</li>{% endfor %}
