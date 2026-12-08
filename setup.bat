@@ -10,14 +10,11 @@ set "PY=.venv\Scripts\python.exe"
 if errorlevel 1 goto fail
 "%PY%" -m pip check
 if errorlevel 1 goto fail
-set "ROUTE_DB_PATH=%CD%\team_demo.db"
-set "OPERATOR_PASSWORD=OperatorDemo2026!"
-set "DRIVER1_PASSWORD=DriverDemo2026!1"
-set "DRIVER2_PASSWORD=DriverDemo2026!2"
-set "DRIVER3_PASSWORD=DriverDemo2026!3"
-"%PY%" initialize_fleet.py
-if errorlevel 1 goto fail
-echo Setup complete. Existing accounts are not reset.
+if not exist "evaluation.db" (
+    echo Missing original evaluation.db. Obtain the database from Team Bravo.
+    exit /b 1
+)
+echo Setup complete. Original database preserved.
 exit /b 0
 :fail
 echo Setup failed. Review the error above.
