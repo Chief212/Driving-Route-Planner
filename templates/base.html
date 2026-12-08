@@ -31,5 +31,43 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+  {% if request.endpoint in ('operator', 'driver', 'operator_dashboard', 'driver_dashboard') or request.path in ('/operator', '/driver') %}
+  <script>
+    (() => {
+      let submitting = false;
+      const dirty = new WeakSet();
+      document.addEventListener('input', e => { if (e.target.form) dirty.add(e.target.form); });
+      document.addEventListener('change', e => { if (e.target.form) dirty.add(e.target.form); });
+      document.addEventListener('submit', () => { submitting = true; });
+      window.addEventListener('pageshow', () => { submitting = false; });
+      const busy = () => submitting || document.hidden ||
+        Array.from(document.querySelectorAll('main form')).some(f =>
+          dirty.has(f) || f.contains(document.activeElement));
+      async function refresh() {
+        try {
+          if (busy()) return;
+          const response = await fetch(location.href, {cache: 'no-store', credentials: 'same-origin'});
+          if (!response.ok || response.redirected || busy()) return;
+          const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+          const current = document.querySelector('main');
+          const incoming = next.querySelector('main');
+          if (!incoming || !current || busy()) return;
+          // Preserve flash messages and avoid replacing unchanged controls.
+          const sections = current.querySelectorAll('section.card');
+          const updates = incoming.querySelectorAll('section.card');
+          if (sections.length !== updates.length) return;
+          sections.forEach((section, i) => {
+            if (section.innerHTML !== updates[i].innerHTML) section.replaceWith(updates[i]);
+          });
+        } catch (error) {
+          // A temporary connection failure is retried on the next interval.
+        } finally {
+          setTimeout(refresh, 3000);
+        }
+      }
+      setTimeout(refresh, 3000);
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>
